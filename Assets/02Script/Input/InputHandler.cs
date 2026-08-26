@@ -31,9 +31,9 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
 
     // ── Inspector ─────────────────────────────────────────────────────
     [Header("Mobile Joystick References")]
-    [SerializeField] MobileJoystick _moveJoystick;
-    [SerializeField] MobileJoystick _attackJoystick;
-    [SerializeField] MobileJoystick _ultimateJoystick;
+    [SerializeField] Joystick _moveJoystick;      // 이동 (FixedJoystick / FloatingJoystick)
+    [SerializeField] Joystick _attackJoystick;    // 공격 방향
+    [SerializeField] Joystick _ultimateJoystick;  // 궁극기 방향
 
     [Header("Platform Debug")]
     [Tooltip("에디터에서 모바일 입력을 강제 테스트할 때 체크")]
@@ -47,7 +47,6 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
     // ── 공격/궁극기 조이스틱 방향 (Render 루프용 실시간 참조) ──────
     public Vector2 AttackJoystickDir   => _attackJoystick   != null ? _attackJoystick.Direction   : Vector2.zero;
     public Vector2 UltimateJoystickDir => _ultimateJoystick != null ? _ultimateJoystick.Direction : Vector2.zero;
-
     // ── PC 입력 누적 (틱 사이에 발생한 이벤트 보존) ──────────────────
     bool    _clickMoveQueued;
     Vector3 _clickMoveTarget;
@@ -135,6 +134,10 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
         data.IsAiming = Keyboard.current != null && Keyboard.current.eKey.isPressed;
     }
 
+    // 공격/궁극기 조이스틱의 이전 프레임 크기 (손 뗌 감지용)
+    float _prevAttackMag;
+    float _prevUltimateMag;
+
     void FillMobileInput(ref NetworkInputData data)
     {
         // 왼쪽 이동 조이스틱
@@ -145,31 +148,42 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
         if (_attackJoystick != null)
         {
             var dir = _attackJoystick.Direction;
-            if (dir.magnitude > 0.1f)
+            float mag = dir.magnitude;
+
+            if (mag > 0.1f)
             {
                 data.AimDirection = dir;
                 data.IsAiming     = true;
             }
 
-            if (_attackJoystick.ConsumeRelease())
+            // 이전 프레임엔 누르고 있었는데 이번 프레임에 손을 뗀 순간 → 발사
+            bool released = _prevAttackMag > 0.1f && mag <= 0.1f;
+            if (released)
             {
                 data.Attack  = true;
-                data.AutoAim = _attackJoystick.WasTap; // 드래그 없이 탭 = Auto-Aim
+                data.AutoAim = _prevAttackMag < 0.3f; // 조금만 당겼으면 Auto-Aim
             }
+
+            _prevAttackMag = mag;
         }
 
         // 오른쪽 궁극기 조이스틱
         if (_ultimateJoystick != null)
         {
             var dir = _ultimateJoystick.Direction;
-            if (dir.magnitude > 0.1f)
+            float mag = dir.magnitude;
+
+            if (mag > 0.1f)
             {
                 data.AimDirection = dir;
                 data.IsAiming     = true;
             }
 
-            if (_ultimateJoystick.ConsumeRelease())
+            bool released = _prevUltimateMag > 0.1f && mag <= 0.1f;
+            if (released)
                 data.UseUltimate = true;
+
+            _prevUltimateMag = mag;
         }
     }
 
