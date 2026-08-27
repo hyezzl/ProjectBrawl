@@ -15,9 +15,11 @@ using UnityEngine;
 [RequireComponent(typeof(Animator))]
 public class PlayerAnimator : MonoBehaviour
 {
-    static readonly int _speedHash      = Animator.StringToHash("Speed");
-    static readonly int _horizontalHash = Animator.StringToHash("Horizontal");
-    static readonly int _verticalHash   = Animator.StringToHash("Vertical");
+    static readonly int _speedHash        = Animator.StringToHash("Speed");
+    static readonly int _horizontalHash   = Animator.StringToHash("Horizontal");
+    static readonly int _verticalHash     = Animator.StringToHash("Vertical");
+    static readonly int _attackHash       = Animator.StringToHash("Attack");
+    static readonly int _ultimateHash     = Animator.StringToHash("Ultimate");
 
     Animator _animator;
 
@@ -33,9 +35,11 @@ public class PlayerAnimator : MonoBehaviour
         _animator.SetFloat(_speedHash, normalizedSpeed, 0.1f, deltaTime);
     }
 
-    /// <summary>
-    /// 8방향 블렌드 트리용 방향값을 업데이트한다. (선택적으로 사용)
-    /// </summary>
+    /// <summary>공격 애니메이션 트리거.</summary>
+    public void TriggerAttack()   => _animator.SetTrigger(_attackHash);
+
+    /// <summary>궁극기 애니메이션 트리거.</summary>
+    public void TriggerUltimate() => _animator.SetTrigger(_ultimateHash);
     /// <param name="horizontal">-1(왼) ~ 1(오른). 캐릭터 로컬 기준.</param>
     /// <param name="vertical">-1(뒤) ~ 1(앞). 캐릭터 로컬 기준.</param>
     /// <param name="deltaTime">보간용 delta time.</param>

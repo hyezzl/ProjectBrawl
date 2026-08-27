@@ -7,41 +7,48 @@ using UnityEngine.UI;
 using TMPro;
 
 /// <summary>
-/// 게임 시작 로비 매니저.
-/// Host 또는 Client 로 NetworkRunner 를 시작하고 룸에 입장한다.
+/// 로비 매니저. 방 만들기 / 방 참가 / 대기실 슬롯 / 게임 시작을 담당한다.
 ///
-/// ■ 씬 세팅
-///   빈 오브젝트 "GameLauncher" 에 이 컴포넌트를 추가.
-///   Lobby UI Canvas 를 만들고 아래 요소들을 Inspector 에 연결:
-///     - _lobbyPanel      : 로비 전체 Panel
-///     - _roomNameInput   : 룸 이름 InputField (TMP)
-///     - _hostButton      : "방 만들기" Button
-///     - _joinButton      : "빠른 참가" Button
-///     - _statusText      : 상태 메시지 TextMeshPro
-///
-/// ■ 플레이어 프리팹 세팅
-///   _playerPrefab 에 NetworkObject + PlayerController 가 붙은 프리팹을 연결.
+/// ■ UI 구조 (Inspector 연결)
+///   LobbyPanel  : 초기 화면 (방 만들기 / 참가하기)
+///   RoomPanel   : 대기실 (방 코드 + 4슬롯 + 게임 시작)
+///   JoinPanel   : 코드 입력 화면
 /// </summary>
 public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
 {
     // ── Inspector ─────────────────────────────────────────────────────
     [Header("Network")]
-    [Tooltip("NetworkObject + PlayerController 가 붙은 플레이어 프리팹")]
     [SerializeField] NetworkObject _playerPrefab;
 
-    [Header("UI References")]
-    [SerializeField] GameObject     _lobbyPanel;
-    [SerializeField] TMP_InputField _roomNameInput;
-    [SerializeField] Button         _hostButton;
-    [SerializeField] Button         _joinButton;
-    [SerializeField] Button         _singleButton;  // 혼자 테스트용
-    [SerializeField] TMP_Text       _statusText;
+    [Header("Lobby Panel")]
+    [SerializeField] GameObject _lobbyPanel;
+    [SerializeField] Button     _hostButton;
+    [SerializeField] Button     _joinButton;
+    [SerializeField] Button     _singleButton;  // 혼자 테스트용, 인터넷 불필요
+
+    [Header("Room Panel")]
+    [SerializeField] GameObject _roomPanel;
+    [SerializeField] TMP_Text   _roomCodeText;    // "방 코드: 382719"
+    [SerializeField] TMP_Text[] _playerSlots;     // 4개 텍스트 슬롯
+    [SerializeField] Button     _startButton;     // Host 전용
+    [SerializeField] TMP_Text   _statusText;
+
+    [Header("Join Panel")]
+    [SerializeField] GameObject     _joinPanel;
+    [SerializeField] TMP_InputField _joinCodeInput;
+    [SerializeField] Button         _confirmJoinButton;
+    [SerializeField] Button         _backButton;
+
+    [Header("Quit")]
+    [SerializeField] Button _lobbyQuitButton;  // 로비 패널 종료 버튼
+    [SerializeField] Button _roomQuitButton;   // 룸 패널 종료 버튼
 
     // ── Private ───────────────────────────────────────────────────────
     NetworkRunner _runner;
     bool          _isConnecting;
+    bool          _isHost;
+    string        _roomCode;
 
-    // 플레이어별 스폰된 오브젝트 추적 (중복 스폰 방지 + 퇴장 시 디스폰)
     readonly Dictionary<PlayerRef, NetworkObject> _spawnedPlayers = new();
 
     static readonly Vector3[] _spawnPoints =
@@ -50,7 +57,6 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
         new Vector3( 3f, 3f,  0f),
         new Vector3(-3f, 3f,  0f),
         new Vector3( 0f, 3f,  3f),
-        new Vector3( 0f, 3f, -3f),
     };
 
     // ── Unity ─────────────────────────────────────────────────────────
@@ -58,21 +64,81 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
     {
         _hostButton?.onClick.AddListener(OnHostClicked);
         _joinButton?.onClick.AddListener(OnJoinClicked);
-        _singleButton?.onClick.AddListener(OnSingleClicked);  // 혼자 테스트
-        SetStatus("방 이름을 입력하고 시작하세요.");
+        _singleButton?.onClick.AddListener(OnSingleClicked);
+        _confirmJoinButton?.onClick.AddListener(OnConfirmJoinClicked);
+        _backButton?.onClick.AddListener(OnBackClicked);
+        _startButton?.onClick.AddListener(OnStartClicked);
+        _lobbyQuitButton?.onClick.AddListener(OnQuitClicked);
+        _roomQuitButton?.onClick.AddListener(OnQuitClicked);
+
+        ShowPanel(Panel.Lobby);
     }
 
-    void OnHostClicked()   => StartGame(GameMode.Host);
-    void OnJoinClicked()   => StartGame(GameMode.AutoHostOrClient);
-    void OnSingleClicked() => StartGame(GameMode.Single); // 로컬 전용, 인터넷 불필요
+    // ── 버튼 핸들러 ───────────────────────────────────────────────────
+    void OnHostClicked()
+    {
+        _roomCode = UnityEngine.Random.Range(100000, 999999).ToString();
+        _isHost   = true;
+        StartGame(GameMode.Host, _roomCode);
+    }
 
-    // ── 게임 시작 ─────────────────────────────────────────────────────
-    async void StartGame(GameMode mode)
+    void OnJoinClicked() => ShowPanel(Panel.Join);
+
+    void OnSingleClicked()
+    {
+        _roomCode = "Single";
+        _isHost   = true;
+        StartGame(GameMode.Single, _roomCode);
+    }
+
+    void OnConfirmJoinClicked()
+    {
+        string code = _joinCodeInput != null ? _joinCodeInput.text.Trim() : "";
+        if (code.Length != 6)
+        {
+            SetStatus("6자리 코드를 입력해주세요.");
+            return;
+        }
+        _roomCode = code;
+        _isHost   = false;
+        StartGame(GameMode.Client, _roomCode);
+    }
+
+    void OnBackClicked() => ShowPanel(Panel.Lobby);
+
+    void OnQuitClicked()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    void OnStartClicked()
+    {
+        if (_runner == null) return;
+
+        int count = 0;
+        foreach (var _ in _runner.ActivePlayers) count++;
+
+        if (count < 2)
+        {
+            SetStatus("최소 2명이 필요합니다.");
+            return;
+        }
+
+        // 로비 패널을 숨기고 게임 시작
+        ShowPanel(Panel.None);
+        SetStatus("게임 시작!");
+    }
+
+    // ── 게임 연결 ─────────────────────────────────────────────────────
+    async void StartGame(GameMode mode, string roomName)
     {
         if (_isConnecting) return;
         _isConnecting = true;
         SetStatus("연결 중...");
-        SetButtonsInteractable(false);
 
         if (_runner != null)
         {
@@ -83,12 +149,7 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
         _runner              = gameObject.AddComponent<NetworkRunner>();
         _runner.ProvideInput = true;
         _runner.AddCallbacks(this);
-
         InputHandler.Instance?.RegisterWithRunner(_runner);
-
-        string roomName = _roomNameInput != null && _roomNameInput.text.Length > 0
-            ? _roomNameInput.text
-            : "ProjectBrawlRoom";
 
         var result = await _runner.StartGame(new StartGameArgs
         {
@@ -101,78 +162,110 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
 
         if (result.Ok)
         {
-            SetStatus($"입장 완료! ({mode})");
-            _lobbyPanel?.SetActive(false);
+            // Single 모드는 혼자 테스트용 → 대기실 없이 바로 게임 시작
+            if (mode == GameMode.Single)
+            {
+                ShowPanel(Panel.None);
+                SetStatus("싱글 모드 시작");
+            }
+            else
+            {
+                ShowPanel(Panel.Room);
+                if (_roomCodeText != null)
+                    _roomCodeText.text = $"방 코드: {_roomCode}";
+
+                _startButton?.gameObject.SetActive(_isHost);
+                UpdateSlots();
+            }
         }
         else
         {
             SetStatus($"연결 실패: {result.ShutdownReason}");
-            SetButtonsInteractable(true);
+            ShowPanel(Panel.Lobby);
         }
 
         _isConnecting = false;
+    }
+
+    // ── 슬롯 업데이트 ─────────────────────────────────────────────────
+    void UpdateSlots()
+    {
+        if (_playerSlots == null || _runner == null) return;
+
+        var players = new List<PlayerRef>(_runner.ActivePlayers);
+
+        for (int i = 0; i < _playerSlots.Length; i++)
+        {
+            if (_playerSlots[i] == null) continue;
+
+            if (i < players.Count)
+            {
+                bool isMe = players[i] == _runner.LocalPlayer;
+                _playerSlots[i].text = isMe ? "나" : $"Player {i + 1}";
+            }
+            else
+            {
+                _playerSlots[i].text = "대기 중...";
+            }
+        }
+
+        // Host일 때만 시작 버튼 활성화 (2명 이상)
+        if (_startButton != null && _isHost)
+            _startButton.interactable = players.Count >= 2;
     }
 
     // ── INetworkRunnerCallbacks ────────────────────────────────────────
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
-        // 스폰 권한 체크 (Host모드 = IsServer, Shared모드 = MasterClient, Single모드 = IsServer)
-        if (!runner.IsServer && !runner.IsSharedModeMasterClient) return;
-
-        // 이미 스폰된 플레이어 중복 방지
-        if (_spawnedPlayers.ContainsKey(player)) return;
-
-        if (_playerPrefab == null)
+        if (runner.IsServer && !_spawnedPlayers.ContainsKey(player) && _playerPrefab != null)
         {
-            Debug.LogWarning("[GameLauncher] _playerPrefab 이 연결되지 않았습니다!");
-            return;
+            int idx = player.RawEncoded % _spawnPoints.Length;
+            var obj = runner.Spawn(_playerPrefab, _spawnPoints[idx], Quaternion.identity, player);
+            _spawnedPlayers[player] = obj;
         }
-
-        int idx        = player.RawEncoded % _spawnPoints.Length;
-        var playerObj  = runner.Spawn(_playerPrefab, _spawnPoints[idx], Quaternion.identity, player);
-        _spawnedPlayers[player] = playerObj;
-        SetStatus($"플레이어 {player} 입장");
+        UpdateSlots();
     }
 
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
     {
-        // 퇴장 시 스폰 오브젝트 정리
         if (_spawnedPlayers.TryGetValue(player, out var obj))
         {
             if (obj != null) runner.Despawn(obj);
             _spawnedPlayers.Remove(player);
         }
-        SetStatus($"플레이어 {player} 퇴장");
+        UpdateSlots();
     }
 
     public void OnShutdown(NetworkRunner runner, ShutdownReason reason)
     {
         SetStatus($"연결 종료: {reason}");
-        SetButtonsInteractable(true);
-        _lobbyPanel?.SetActive(true);
+        ShowPanel(Panel.Lobby);
         _isConnecting = false;
         if (_runner != null) { Destroy(_runner); _runner = null; }
     }
 
-    public void OnConnectedToServer(NetworkRunner r) => SetStatus("서버 연결 성공");
+    public void OnConnectedToServer(NetworkRunner r) => SetStatus("서버 연결됨");
 
     public void OnDisconnectedFromServer(NetworkRunner r, NetDisconnectReason reason)
     {
         SetStatus($"연결 끊김: {reason}");
-        SetButtonsInteractable(true);
-        _lobbyPanel?.SetActive(true);
+        ShowPanel(Panel.Lobby);
+    }
+
+    // ── 패널 전환 ─────────────────────────────────────────────────────
+    enum Panel { None, Lobby, Room, Join }
+
+    void ShowPanel(Panel panel)
+    {
+        _lobbyPanel?.SetActive(panel == Panel.Lobby);
+        _roomPanel?.SetActive(panel == Panel.Room);
+        _joinPanel?.SetActive(panel == Panel.Join);
     }
 
     void SetStatus(string msg)
     {
         if (_statusText != null) _statusText.text = msg;
         Debug.Log($"[GameLauncher] {msg}");
-    }
-
-    void SetButtonsInteractable(bool v)
-    {
-        if (_hostButton != null) _hostButton.interactable = v;
-        if (_joinButton != null) _joinButton.interactable = v;
     }
 
     // ── 미사용 콜백 스텁 ──────────────────────────────────────────────

@@ -9,10 +9,11 @@ using UnityEngine.InputSystem;
 /// PC(LoL식)와 모바일(브롤스타즈식) 입력을 수집해 Fusion 시뮬레이션 틱에 공급한다.
 ///
 /// ■ PC 조작
-///   - 우클릭       : 해당 지점으로 이동 (클릭-투-무브)
-///   - 좌클릭       : 커서 방향으로 기본 공격 즉시 발사
-///   - E 홀드       : 조준선 표시 (궁극기 조준)
-///   - E 릴리즈     : 궁극기 발사
+///   - 우클릭             : 해당 지점으로 이동 (클릭-투-무브)
+///   - 좌클릭 (짧게)      : AutoAim으로 기본 공격 즉시 발사
+///   - 좌클릭 (길게 홀드) : 부채꼴 조준 표시, 릴리즈 시 발사
+///   - Q 홀드             : 궁극기 조준선 표시
+///   - Q 릴리즈           : 궁극기 발사
 ///
 /// ■ 모바일 조작
 ///   - 왼쪽 조이스틱        : 8방향 이동
@@ -39,6 +40,10 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
     [Tooltip("에디터에서 모바일 입력을 강제 테스트할 때 체크")]
     [SerializeField] bool _forceMobileInEditor;
 
+    [Header("PC Long Click")]
+    [Tooltip("이 시간(초) 이상 좌클릭을 누르면 조준 모드로 전환")]
+    [SerializeField] float _longClickThreshold = 0.25f;
+
     // ── 플랫폼 판별 ──────────────────────────────────────────────────
     public static bool IsMobile =>
         Application.isMobilePlatform ||
@@ -47,11 +52,20 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
     // ── 공격/궁극기 조이스틱 방향 (Render 루프용 실시간 참조) ──────
     public Vector2 AttackJoystickDir   => _attackJoystick   != null ? _attackJoystick.Direction   : Vector2.zero;
     public Vector2 UltimateJoystickDir => _ultimateJoystick != null ? _ultimateJoystick.Direction : Vector2.zero;
+
+    /// <summary>PC 좌클릭 긴 홀드 중 (조준 부채꼴 표시 여부 판단용)</summary>
+    public bool IsPcLongClickAiming => _pcIsLongClicking;
+
     // ── PC 입력 누적 (틱 사이에 발생한 이벤트 보존) ──────────────────
     bool    _clickMoveQueued;
     Vector3 _clickMoveTarget;
     bool    _attackQueued;
     bool    _ultimateQueued;
+    bool    _pcAutoAimQueued; // 짧은 클릭 시 AutoAim 플래그
+
+    // ── PC 좌클릭 홀드 상태 추적 ─────────────────────────────────────
+    float _pcAttackPressTime = -1f; // 누른 시각 (-1 = 누르지 않은 상태)
+    bool  _pcIsLongClicking  = false; // 긴 클릭 조준 모드 진입 여부
 
     // ─────────────────────────────────────────────────────────────────
     void Awake()
@@ -83,12 +97,31 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
             }
         }
 
-        // 좌클릭 → 기본 공격
+        // 좌클릭 누름 시작 → 시간 기록
         if (Mouse.current.leftButton.wasPressedThisFrame)
-            _attackQueued = true;
+        {
+            _pcAttackPressTime = Time.time;
+            _pcIsLongClicking  = false;
+        }
 
-        // E 릴리즈 → 궁극기 발사
-        if (Keyboard.current != null && Keyboard.current.eKey.wasReleasedThisFrame)
+        // 좌클릭 홀드 중 → 임계 시간 초과 시 긴 클릭 모드 진입
+        if (Mouse.current.leftButton.isPressed && _pcAttackPressTime >= 0f)
+        {
+            if (!_pcIsLongClicking && Time.time - _pcAttackPressTime >= _longClickThreshold)
+                _pcIsLongClicking = true;
+        }
+
+        // 좌클릭 릴리즈 → 발사 예약 (짧으면 AutoAim, 길면 조준 방향)
+        if (Mouse.current.leftButton.wasReleasedThisFrame && _pcAttackPressTime >= 0f)
+        {
+            _attackQueued      = true;
+            _pcAutoAimQueued   = !_pcIsLongClicking; // 짧은 클릭이면 AutoAim
+            _pcAttackPressTime = -1f;
+            _pcIsLongClicking  = false;
+        }
+
+        // Q 릴리즈 → 궁극기 발사
+        if (Keyboard.current != null && Keyboard.current.qKey.wasReleasedThisFrame)
             _ultimateQueued = true;
     }
 
@@ -130,8 +163,16 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
         data.Attack      = _attackQueued;  _attackQueued  = false;
         data.UseUltimate = _ultimateQueued; _ultimateQueued = false;
 
-        // E 홀드 중 = 조준 중
-        data.IsAiming = Keyboard.current != null && Keyboard.current.eKey.isPressed;
+        // AutoAim: 짧은 클릭 시 true
+        if (_pcAutoAimQueued)
+        {
+            data.AutoAim     = true;
+            _pcAutoAimQueued = false;
+        }
+
+        // Q 홀드 중 = 궁극기 조준 / 좌클릭 긴 홀드 중 = 공격 조준
+        data.IsAiming = (_pcIsLongClicking) ||
+                        (Keyboard.current != null && Keyboard.current.qKey.isPressed);
     }
 
     // 공격/궁극기 조이스틱의 이전 프레임 크기 (손 뗌 감지용)

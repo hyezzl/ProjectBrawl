@@ -2,6 +2,15 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+public enum PlayerState
+{ 
+    Idle,
+    Run,
+    Attack,
+    Ultimate,
+}
+
+
 /// <summary>
 /// 네트워크 플레이어 컨트롤러.
 /// NetworkCharacterController(NCC) 를 통해 물리 이동을 처리하고,
@@ -34,7 +43,8 @@ public class PlayerController : NetworkBehaviour
     [SerializeField] float _ultimateChargeRate  = 8f;  // 초당 충전 %
 
     [Header("References")]
-    [SerializeField] AimIndicator _aimIndicator;
+    [SerializeField] AimIndicator          _aimIndicator;
+    [SerializeField] AttackRangeIndicator  _attackRangeIndicator;
 
     // ── 네트워크 상태 ─────────────────────────────────────────────────
     // 클릭-투-무브 상태 (재시뮬레이션 시 결정론적으로 복원되도록 [Networked])
@@ -74,9 +84,11 @@ public class PlayerController : NetworkBehaviour
             cc.stepOffset = 0.3f;
         }
 
-        // AimIndicator 가 Inspector 에서 연결되지 않았으면 자동 탐색
+        // Inspector 에서 연결되지 않았으면 자식 오브젝트에서 자동 탐색
         if (_aimIndicator == null)
             _aimIndicator = GetComponentInChildren<AimIndicator>(true);
+        if (_attackRangeIndicator == null)
+            _attackRangeIndicator = GetComponentInChildren<AttackRangeIndicator>(true);
 
         if (HasInputAuthority)
         {
@@ -226,8 +238,8 @@ public class PlayerController : NetworkBehaviour
 
         if (!InputHandler.IsMobile)
         {
-            // PC: E 키 홀드 중에만 조준선 표시 (궁극기 모드)
-            if (Keyboard.current != null && Keyboard.current.eKey.isPressed &&
+            // Q 키 홀드 → 궁극기 조준선 표시
+            if (Keyboard.current != null && Keyboard.current.qKey.isPressed &&
                 Mouse.current    != null &&
                 InputHandler.ScreenToGround(Mouse.current.position.ReadValue(), out var aimPt))
             {
@@ -235,6 +247,16 @@ public class PlayerController : NetworkBehaviour
                 dir.y = 0f;
                 show       = dir.sqrMagnitude > 0.01f;
                 isUltimate = true;
+            }
+            // 좌클릭 긴 홀드 → 공격 부채꼴 조준 표시
+            else if (InputHandler.Instance != null && InputHandler.Instance.IsPcLongClickAiming &&
+                     Mouse.current != null &&
+                     InputHandler.ScreenToGround(Mouse.current.position.ReadValue(), out var attackAimPt))
+            {
+                dir = attackAimPt - transform.position;
+                dir.y = 0f;
+                show       = dir.sqrMagnitude > 0.01f;
+                isUltimate = false;
             }
         }
         else if (InputHandler.Instance != null)
@@ -257,10 +279,16 @@ public class PlayerController : NetworkBehaviour
         }
 
         if (show && dir.sqrMagnitude > 0.001f)
+        {
             _aimIndicator.Show(transform.position, dir.normalized,
                                isUltimate && UltimateCharge >= 100f);
+            _attackRangeIndicator?.Show(dir.normalized);
+        }
         else
+        {
             _aimIndicator.Hide();
+            _attackRangeIndicator?.Hide();
+        }
     }
 
     // ── 공통 유틸 ─────────────────────────────────────────────────────
@@ -276,12 +304,14 @@ public class PlayerController : NetworkBehaviour
 
     void FireAttack(Vector3 direction)
     {
+        _anim?.TriggerAttack();
         // TODO: Runner.Spawn(attackPrefab, spawnPos, Quaternion.LookRotation(direction), ...)
         Debug.Log($"[{Object.Id}] Attack → {direction:F2}");
     }
 
     void FireUltimate(Vector3 direction)
     {
+        _anim?.TriggerUltimate();
         // TODO: Runner.Spawn(ultimatePrefab, spawnPos, Quaternion.LookRotation(direction), ...)
         Debug.Log($"[{Object.Id}] Ultimate → {direction:F2}");
     }
