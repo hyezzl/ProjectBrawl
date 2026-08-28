@@ -6,8 +6,6 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// PC(LoL식)와 모바일(브롤스타즈식) 입력을 수집해 Fusion 시뮬레이션 틱에 공급한다.
-///
 /// ■ PC 조작
 ///   - 우클릭             : 해당 지점으로 이동 (클릭-투-무브)
 ///   - 좌클릭 (짧게)      : AutoAim으로 기본 공격 즉시 발사
@@ -19,72 +17,73 @@ using UnityEngine.InputSystem;
 ///   - 왼쪽 조이스틱        : 8방향 이동
 ///   - 오른쪽 공격 조이스틱 : 드래그 → 조준 후 릴리즈 발사 / 퀵탭 → Auto-Aim 발사
 ///   - 오른쪽 궁극기 조이스틱 : 게이지 100 % 시 활성화, 드래그 → 조준 후 릴리즈 발사
-///
-/// 씬에 빈 오브젝트를 만들고 이 컴포넌트를 붙인다.
-/// NetworkRunner 가 생성된 뒤 RegisterWithRunner() 를 호출하거나,
-/// 동일 씬에 Runner 가 먼저 존재하면 Start() 에서 자동 등록된다.
 /// </summary>
+/// 
 [DefaultExecutionOrder(-100)]
 public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
 {
-    // ── Singleton ─────────────────────────────────────────────────────
+    //  Singleton 
     public static InputHandler Instance { get; private set; }
 
-    // ── Inspector ─────────────────────────────────────────────────────
     [Header("Mobile Joystick References")]
-    [SerializeField] Joystick _moveJoystick;      // 이동 (FixedJoystick / FloatingJoystick)
+    [SerializeField] Joystick _moveJoystick;      // 이동 
     [SerializeField] Joystick _attackJoystick;    // 공격 방향
     [SerializeField] Joystick _ultimateJoystick;  // 궁극기 방향
 
-    [Header("Platform Debug")]
+    [Header("Force Mobile")]
     [Tooltip("에디터에서 모바일 입력을 강제 테스트할 때 체크")]
     [SerializeField] bool _forceMobileInEditor;
 
-    [Header("PC Long Click")]
-    [Tooltip("이 시간(초) 이상 좌클릭을 누르면 조준 모드로 전환")]
+    // 클릭 차징 최대시간
+    [Header("Click Threshold")]
     [SerializeField] float _longClickThreshold = 0.25f;
 
-    // ── 플랫폼 판별 ──────────────────────────────────────────────────
+    // 플랫폼 판별 전역함수
     public static bool IsMobile =>
         Application.isMobilePlatform ||
         (Instance != null && Instance._forceMobileInEditor);
 
-    // ── 공격/궁극기 조이스틱 방향 (Render 루프용 실시간 참조) ──────
+    //  공격/궁극기 조이스틱 방향
     public Vector2 AttackJoystickDir   => _attackJoystick   != null ? _attackJoystick.Direction   : Vector2.zero;
     public Vector2 UltimateJoystickDir => _ultimateJoystick != null ? _ultimateJoystick.Direction : Vector2.zero;
 
-    /// <summary>PC 좌클릭 긴 홀드 중 (조준 부채꼴 표시 여부 판단용)</summary>
+    /// PC 좌클릭 긴 홀드 중인지? (조준 부채꼴 표시 여부 판단용)
     public bool IsPcLongClickAiming => _pcIsLongClicking;
 
-    // ── PC 입력 누적 (틱 사이에 발생한 이벤트 보존) ──────────────────
+    // PC 입력 누적큐
     bool    _clickMoveQueued;
     Vector3 _clickMoveTarget;
     bool    _attackQueued;
     bool    _ultimateQueued;
     bool    _pcAutoAimQueued; // 짧은 클릭 시 AutoAim 플래그
 
-    // ── PC 좌클릭 홀드 상태 추적 ─────────────────────────────────────
-    float _pcAttackPressTime = -1f; // 누른 시각 (-1 = 누르지 않은 상태)
+    // PC 좌클릭 홀드 상태
+    float _pcAttackPressTime = -1f; // 누른 시각
     bool  _pcIsLongClicking  = false; // 긴 클릭 조준 모드 진입 여부
 
-    // ─────────────────────────────────────────────────────────────────
+    // 게임이 시작되고 이 오브젝트가 메모리에 로드되는 순간 자기 자신을 전역변수인 Instance에 등록
     void Awake()
     {
         Instance = this;
     }
 
+    // 네트워크 관리자(NetworkRunner)를 찾아 등록(Register)함수 실행
     void Start()
     {
         var runner = FindFirstObjectByType<NetworkRunner>();
         if (runner != null) RegisterWithRunner(runner);
     }
 
-    /// <summary>NetworkRunner 가 생성된 직후 외부(GameManager 등)에서 호출해 등록.</summary>
+    // 이 스크립트(InputHandler)가 보내는 네트워크 입력 신호를 Fusion 네트워크 망에 연결
+    // NetworkRunner 가 생성된 직후 외부(GameManager 등)에서 호출해 등록.
     public void RegisterWithRunner(NetworkRunner runner) => runner.AddCallbacks(this);
 
-    // ── 매 프레임 PC 입력 스냅샷 ─────────────────────────────────────
+
+    // 매 프레임 PC 입력 스냅샷
+    // 플레이어 입력을 수집하여 큐로 관리
     void Update()
     {
+        // 모바일 기기이거나, PC에 마우스가 연결되어 있지 않으면 즉시종료
         if (IsMobile || Mouse.current == null) return;
 
         // 우클릭 → 이동 목적지 갱신
@@ -101,23 +100,25 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
             _pcAttackPressTime = Time.time;
-            _pcIsLongClicking  = false;
+            _pcIsLongClicking  = false;     // 대기중! 
         }
 
-        // 좌클릭 홀드 중 → 임계 시간 초과 시 긴 클릭 모드 진입
+        // 좌클릭 홀드
+        // 임계 시간 초과 시 긴 클릭 모드 진입
         if (Mouse.current.leftButton.isPressed && _pcAttackPressTime >= 0f)
         {
             if (!_pcIsLongClicking && Time.time - _pcAttackPressTime >= _longClickThreshold)
                 _pcIsLongClicking = true;
         }
 
-        // 좌클릭 릴리즈 → 발사 예약 (짧으면 AutoAim, 길면 조준 방향)
+        // 좌클릭 릴리즈 → 발사 예약
+        // 짧으면 AutoAim, 길면 조준 방향
         if (Mouse.current.leftButton.wasReleasedThisFrame && _pcAttackPressTime >= 0f)
         {
-            _attackQueued      = true;
-            _pcAutoAimQueued   = !_pcIsLongClicking; // 짧은 클릭이면 AutoAim
-            _pcAttackPressTime = -1f;
-            _pcIsLongClicking  = false;
+            _attackQueued = true;
+            _pcAutoAimQueued = !_pcIsLongClicking; // 짧은 클릭이면 AutoAim
+            _pcAttackPressTime = -1f;   // 초기화
+            _pcIsLongClicking = false;
         }
 
         // Q 릴리즈 → 궁극기 발사
@@ -125,22 +126,28 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
             _ultimateQueued = true;
     }
 
-    // ── Fusion 입력 공급 콜백 (틱당 1회 호출) ─────────────────────────
+    // Fusion 입력 공급 콜백
+    // 틱당 1회 호출
     public void OnInput(NetworkRunner runner, NetworkInput input)
     {
-        var data = new NetworkInputData();
+        // 네트워크로 정성할 빈 구조체 생성
+        var data = new NetworkInputData();  // 원본
 
+        // 플랫폼에 따라 다른 데이터채우기
         if (!IsMobile)
             FillPCInput(ref data);
         else
             FillMobileInput(ref data);
 
+        // 패킹 완료된 입력 데이터를 Fusion 엔진 통신 망에 전달
         input.Set(data);
     }
 
+    // 데이터 패키지에 데이터를 채워넣는 함수
+    // ??? 복사본이 아닌 data메모리 주소 그자체를 참조하여 값을 채움???
     void FillPCInput(ref NetworkInputData data)
     {
-        // 이동
+        // 이동 
         if (_clickMoveQueued)
         {
             data.MoveClickTarget = _clickMoveTarget;
@@ -175,7 +182,8 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
                         (Keyboard.current != null && Keyboard.current.qKey.isPressed);
     }
 
-    // 공격/궁극기 조이스틱의 이전 프레임 크기 (손 뗌 감지용)
+    // 공격/궁극기 조이스틱의 이전 프레임 크기
+    // 손 뗌 감지용
     float _prevAttackMag;
     float _prevUltimateMag;
 
@@ -197,7 +205,7 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
                 data.IsAiming     = true;
             }
 
-            // 이전 프레임엔 누르고 있었는데 이번 프레임에 손을 뗀 순간 → 발사
+            // 이전 프레임엔 누르고 있었는데 이번 프레임에 손을 뗀 순간  발사
             bool released = _prevAttackMag > 0.1f && mag <= 0.1f;
             if (released)
             {
@@ -228,11 +236,10 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
         }
     }
 
-    // ── 유틸리티 ─────────────────────────────────────────────────────
-    /// <summary>
-    /// 스크린 좌표 → 카메라 레이 → y=0 지면 평면 교점.
-    /// 바닥 콜라이더 없이도 동작한다.
-    /// </summary>
+    
+    
+    // 모니터 화면상의 2D좌표(마우스 위치)를 Ray를 이용해 게임 내 3D바닥의 실제 위치 좌표로 변환
+    // 지형과의 교점을 찾으면 true / 실패하면 false 반환
     public static bool ScreenToGround(Vector2 screenPos, out Vector3 worldPos)
     {
         var cam = Camera.main;
@@ -252,7 +259,7 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
         return false;
     }
 
-    // ── INetworkRunnerCallbacks 스텁 ─────────────────────────────────
+    //  INetworkRunnerCallbacks 스텁
     public void OnObjectExitAOI(NetworkRunner r, NetworkObject o, PlayerRef p)                              { }
     public void OnObjectEnterAOI(NetworkRunner r, NetworkObject o, PlayerRef p)                             { }
     public void OnPlayerJoined(NetworkRunner r, PlayerRef p)                                                { }
