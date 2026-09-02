@@ -149,15 +149,15 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
         _runner              = gameObject.AddComponent<NetworkRunner>();
         _runner.ProvideInput = true;
         _runner.AddCallbacks(this);
-        InputHandler.Instance?.RegisterWithRunner(_runner);
+        if (InputHandler.Instance == null)
+            Debug.LogError("[GameLauncher] InputHandler.Instance가 NULL! 입력이 전달되지 않습니다.");
+        else
+            InputHandler.Instance.RegisterWithRunner(_runner);
 
         var result = await _runner.StartGame(new StartGameArgs
         {
-            GameMode     = mode,
-            SessionName  = roomName,
-            Scene        = SceneRef.FromIndex(
-                               UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex),
-            SceneManager = gameObject.AddComponent<NetworkSceneManagerDefault>(),
+            GameMode    = mode,
+            SessionName = roomName,
         });
 
         if (result.Ok)

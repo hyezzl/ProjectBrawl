@@ -103,7 +103,9 @@ public class PlayerController : NetworkBehaviour
         // 입력이 없어도 Move(zero) 를 호출해야 NCC 내부 중력이 매 틱 적용됨
         Vector3 moveDir = Vector3.zero;
 
-        if (GetInput(out NetworkInputData input))
+        bool gotInput = GetInput(out NetworkInputData input);
+        Debug.Log($"[PC {Object.Id}] GotInput={gotInput} InputAuth={HasInputAuthority} StateAuth={HasStateAuthority} pos={transform.position:F1}");
+        if (gotInput)
         {
             moveDir = CalcMoveDirection(in input);
             ProcessCombat(in input);
