@@ -21,14 +21,18 @@ public class CameraController : MonoBehaviour
     [Tooltip("카메라 이동 보간 속도. 높을수록 캐릭터에 딱 붙어 따라온다.")]
     [SerializeField] float   _followSpeed = 8f;
 
-    [Header("Look")]
-    [Tooltip("LookAt 보정값. (0,0,2) 이면 캐릭터 앞쪽을 약간 더 보여준다.")]
-    [SerializeField] Vector3 _lookOffset  = new Vector3(0f, 0f, 2f);
-
     Transform _target;
+    Vector3   _camVelocity;  // SmoothDamp 내부 속도 (자동 관리)
 
     // ─────────────────────────────────────────────────────────────────
-    void Awake() => Instance = this;
+    void Awake()
+    {
+        Instance = this;
+
+        // 오프셋 방향으로 카메라 rotation 고정 (캐릭터 회전에 영향받지 않음)
+        if (_offset != Vector3.zero)
+            transform.rotation = Quaternion.LookRotation(-_offset.normalized);
+    }
 
     /// <summary>추적할 트랜스폼을 설정한다. PlayerController.Spawned() 에서 자동 호출.</summary>
     public void SetTarget(Transform target) => _target = target;
@@ -37,11 +41,9 @@ public class CameraController : MonoBehaviour
     {
         if (_target == null) return;
 
-        // 부드러운 이동 보간
+        // SmoothDamp: 목표 위치까지 자연스럽게 감속하며 추적
         var desired = _target.position + _offset;
-        transform.position = Vector3.Lerp(transform.position, desired, _followSpeed * Time.deltaTime);
-
-        // 캐릭터 방향 주시
-        transform.LookAt(_target.position + _lookOffset);
+        transform.position = Vector3.SmoothDamp(transform.position, desired, ref _camVelocity, 0.12f);
+        // rotation은 Awake에서 고정 → LookAt 제거로 캐릭터 회전에 완전히 무관
     }
 }

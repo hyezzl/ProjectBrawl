@@ -137,6 +137,10 @@ public class PlayerController : NetworkBehaviour
     {
         if (!HasInputAuthority) return;
         UpdateAimIndicator();
+
+        // Render는 매 프레임 실행 → Animator Speed를 부드럽게 갱신
+        float normalizedSpeed = _ncc.Velocity.magnitude / Mathf.Max(_speed, 0.01f);
+        _anim?.SetSpeed(normalizedSpeed, Time.deltaTime);
     }
 
     // ── 이동 방향 계산 (Move 호출은 FixedUpdateNetwork 에서) ──────────
@@ -310,13 +314,27 @@ public class PlayerController : NetworkBehaviour
     {
         _anim?.TriggerAttack();
         // TODO: Runner.Spawn(attackPrefab, spawnPos, Quaternion.LookRotation(direction), ...)
-        Debug.Log($"[{Object.Id}] Attack → {direction:F2}");
+        Debug.Log($" Attack → {direction:F2}");
     }
 
     void FireUltimate(Vector3 direction)
     {
         _anim?.TriggerUltimate();
         // TODO: Runner.Spawn(ultimatePrefab, spawnPos, Quaternion.LookRotation(direction), ...)
-        Debug.Log($"[{Object.Id}] Ultimate → {direction:F2}");
+        Debug.Log($" Ultimate → {direction:F2}");
+    }
+
+    // ── 게임 시작 텔레포트 RPC ────────────────────────────────────────
+    /// <summary>
+    /// Host가 게임 시작 시 각 플레이어를 게임 스폰 포인트로 이동.
+    /// StateAuthority(Host)에서 호출 → 모든 클라이언트에서 실행.
+    /// </summary>
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    public void RPC_TeleportToGameSpawn(Vector3 position)
+    {
+        _ncc.Teleport(position);
+        // 자신의 캐릭터일 때만 UI 닫기 이벤트 발행
+        if (HasInputAuthority)
+            GameManager.Instance?.TriggerGameStarted();
     }
 }

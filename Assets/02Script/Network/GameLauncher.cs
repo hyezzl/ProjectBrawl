@@ -51,14 +51,6 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
 
     readonly Dictionary<PlayerRef, NetworkObject> _spawnedPlayers = new();
 
-    static readonly Vector3[] _spawnPoints =
-    {
-        new Vector3( 0f, 3f,  0f),
-        new Vector3( 3f, 3f,  0f),
-        new Vector3(-3f, 3f,  0f),
-        new Vector3( 0f, 3f,  3f),
-    };
-
     // ── Unity ─────────────────────────────────────────────────────────
     void Start()
     {
@@ -71,7 +63,21 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
         _lobbyQuitButton?.onClick.AddListener(OnQuitClicked);
         _roomQuitButton?.onClick.AddListener(OnQuitClicked);
 
+        // 게임 시작 이벤트 구독 - GameManager가 텔레포트 완료 후 발행
+        GameManager.OnGameStarted += HandleGameStarted;
+
         ShowPanel(Panel.Lobby);
+    }
+
+    void OnDestroy()
+    {
+        GameManager.OnGameStarted -= HandleGameStarted;
+    }
+
+    void HandleGameStarted()
+    {
+        ShowPanel(Panel.None);
+        SetStatus("게임 시작!");
     }
 
     // ── 버튼 핸들러 ───────────────────────────────────────────────────
@@ -128,9 +134,15 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
 
-        // 로비 패널을 숨기고 게임 시작
-        ShowPanel(Panel.None);
-        SetStatus("게임 시작!");
+        // GameManager에 게임 시작 위임
+        // 텔레포트 완료 후 GameManager.OnGameStarted 이벤트로 UI 닫힘
+        if (GameManager.Instance != null)
+            GameManager.Instance.StartGame(_runner, _spawnedPlayers);
+        else
+        {
+            SetStatus("GameManager를 찾을 수 없습니다.");
+            Debug.LogError("[GameLauncher] GameManager.Instance가 null입니다. 씬에 GameManager를 추가해주세요.");
+        }
     }
 
     // ── 게임 연결 ─────────────────────────────────────────────────────
@@ -219,8 +231,12 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
     {
         if (runner.IsServer && !_spawnedPlayers.ContainsKey(player) && _playerPrefab != null)
         {
-            int idx = player.RawEncoded % _spawnPoints.Length;
-            var obj = runner.Spawn(_playerPrefab, _spawnPoints[idx], Quaternion.identity, player);
+            int idx = _spawnedPlayers.Count;
+            Vector3 spawnPos = GameManager.Instance != null
+                ? GameManager.Instance.GetLobbySpawnPoint(idx)
+                : new Vector3(idx * 2f, 1f, 0f);
+
+            var obj = runner.Spawn(_playerPrefab, spawnPos, Quaternion.identity, player);
             _spawnedPlayers[player] = obj;
         }
         UpdateSlots();
