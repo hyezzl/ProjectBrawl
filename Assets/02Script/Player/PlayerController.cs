@@ -103,31 +103,33 @@ public class PlayerController : NetworkBehaviour
         // 입력이 없어도 Move(zero) 를 호출해야 NCC 내부 중력이 매 틱 적용됨
         Vector3 moveDir = Vector3.zero;
 
-        bool gotInput = GetInput(out NetworkInputData input);
-        Debug.Log($"[PC {Object.Id}] GotInput={gotInput} InputAuth={HasInputAuthority} StateAuth={HasStateAuthority} pos={transform.position:F1}");
-        if (gotInput)
+        if (GetInput(out NetworkInputData input))
         {
             moveDir = CalcMoveDirection(in input);
             ProcessCombat(in input);
         }
 
         // 중력 보장: 항상 호출
-        if (moveDir.sqrMagnitude > 0.001f)
+        // StateAuthority(= Host)에서만 물리 계산
+        // 클라이언트는 Fusion이 동기화해준 State를 그대로 받아서 표시만 함
+        if (HasStateAuthority)
         {
-            _ncc.Move(moveDir);
-            RotateTo(moveDir);
-        }
-        else
-        {
-            _ncc.Move(Vector3.zero); // 이동 없어도 중력·브레이킹은 계속 적용
+            if (moveDir.sqrMagnitude > 0.001f)
+            {
+                _ncc.Move(moveDir);
+                RotateTo(moveDir);
+            }
+            else
+            {
+                _ncc.Move(Vector3.zero);
+            }
+
+            if (UltimateCharge < 100f)
+                UltimateCharge = Mathf.Min(100f, UltimateCharge + _ultimateChargeRate * Runner.DeltaTime);
         }
 
         float normalizedSpeed = _ncc.Velocity.magnitude / Mathf.Max(_speed, 0.01f);
         _anim?.SetSpeed(normalizedSpeed, Runner.DeltaTime);
-
-        // 궁극기 자동 충전 (StateAuthority 에서만 값 변경)
-        if (HasStateAuthority && UltimateCharge < 100f)
-            UltimateCharge = Mathf.Min(100f, UltimateCharge + _ultimateChargeRate * Runner.DeltaTime);
     }
 
     // ── 비주얼 프레임 (조준선 업데이트) ──────────────────────────────

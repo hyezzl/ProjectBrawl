@@ -18,9 +18,13 @@ using UnityEngine.InputSystem;
 ///   - 오른쪽 공격 조이스틱 : 드래그 → 조준 후 릴리즈 발사 / 퀵탭 → Auto-Aim 발사
 ///   - 오른쪽 궁극기 조이스틱 : 게이지 100 % 시 활성화, 드래그 → 조준 후 릴리즈 발사
 /// </summary>
-/// 
+
+///
+/// InputHandler는 씬에 하나만 있는 "전역 매니저"이므로 SimulationBehaviour
+/// 다만, OnInput을 받아야하므로 INetworkRunnerCallbacks도 상속받아야 함
+///
 [DefaultExecutionOrder(-100)]
-public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
+public class InputHandler : SimulationBehaviour, INetworkRunnerCallbacks
 {
     //  Singleton 
     public static InputHandler Instance { get; private set; }
@@ -65,13 +69,6 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
     void Awake()
     {
         Instance = this;
-    }
-
-    // 네트워크 관리자(NetworkRunner)를 찾아 등록(Register)함수 실행
-    void Start()
-    {
-        var runner = FindFirstObjectByType<NetworkRunner>();
-        if (runner != null) RegisterWithRunner(runner);
     }
 
     // 이 스크립트(InputHandler)가 보내는 네트워크 입력 신호를 Fusion 네트워크 망에 연결
@@ -144,7 +141,6 @@ public class InputHandler : MonoBehaviour, INetworkRunnerCallbacks
     }
 
     // 데이터 패키지에 데이터를 채워넣는 함수
-    // ??? 복사본이 아닌 data메모리 주소 그자체를 참조하여 값을 채움???
     void FillPCInput(ref NetworkInputData data)
     {
         // 이동 
