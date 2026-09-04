@@ -109,10 +109,9 @@ public class PlayerController : NetworkBehaviour
             ProcessCombat(in input);
         }
 
-        // 중력 보장: 항상 호출
-        // StateAuthority(= Host)에서만 물리 계산
-        // 클라이언트는 Fusion이 동기화해준 State를 그대로 받아서 표시만 함
-        if (HasStateAuthority)
+        // 이동/물리: 자기 캐릭터(HasInputAuthority)는 로컬 예측으로 즉시 실행
+        //           Host(HasStateAuthority)는 권위 있는 물리 계산
+        if (HasStateAuthority || HasInputAuthority)
         {
             if (moveDir.sqrMagnitude > 0.001f)
             {
@@ -123,7 +122,11 @@ public class PlayerController : NetworkBehaviour
             {
                 _ncc.Move(Vector3.zero);
             }
+        }
 
+        // 궁극기 충전은 Host(StateAuthority)에서만 계산 (권위 필요)
+        if (HasStateAuthority)
+        {
             if (UltimateCharge < 100f)
                 UltimateCharge = Mathf.Min(100f, UltimateCharge + _ultimateChargeRate * Runner.DeltaTime);
         }
@@ -135,10 +138,9 @@ public class PlayerController : NetworkBehaviour
     // ── 비주얼 프레임 (조준선 업데이트) ──────────────────────────────
     public override void Render()
     {
-        if (!HasInputAuthority) return;
-        UpdateAimIndicator();
+        if (HasInputAuthority)
+            UpdateAimIndicator();
 
-        // Render는 매 프레임 실행 → Animator Speed를 부드럽게 갱신
         float normalizedSpeed = _ncc.Velocity.magnitude / Mathf.Max(_speed, 0.01f);
         _anim?.SetSpeed(normalizedSpeed, Time.deltaTime);
     }

@@ -18,7 +18,7 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
 {
     // ── Inspector ─────────────────────────────────────────────────────
     [Header("Network")]
-    [SerializeField] NetworkObject _playerPrefab;
+    [SerializeField] NetworkObject[] _playerPrefabs;  // [0]=1번, [1]=2번, [2]=3번, [3]=4번
 
     [Header("Lobby Panel")]
     [SerializeField] GameObject _lobbyPanel;
@@ -229,14 +229,16 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
     // ── INetworkRunnerCallbacks ────────────────────────────────────────
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
-        if (runner.IsServer && !_spawnedPlayers.ContainsKey(player) && _playerPrefab != null)
+        if (runner.IsServer && !_spawnedPlayers.ContainsKey(player) && _playerPrefabs != null && _playerPrefabs.Length > 0)
         {
             int idx = _spawnedPlayers.Count;
             Vector3 spawnPos = GameManager.Instance != null
                 ? GameManager.Instance.GetLobbySpawnPoint(idx)
                 : new Vector3(idx * 2f, 1f, 0f);
 
-            var obj = runner.Spawn(_playerPrefab, spawnPos, Quaternion.identity, player);
+            // 입장 순서(idx)에 맞는 프리팹 선택 (범위 초과 시 마지막 프리팹으로 폴백)
+            var prefab = _playerPrefabs[Mathf.Min(idx, _playerPrefabs.Length - 1)];
+            var obj = runner.Spawn(prefab, spawnPos, Quaternion.identity, player);
             _spawnedPlayers[player] = obj;
         }
         UpdateSlots();

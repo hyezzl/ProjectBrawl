@@ -3221,7 +3221,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6de1c5bf23acd8d478019aa2956b49e4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _playerPrefab: {fileID: 8527412542301760724, guid: 106bef9c0af61d14f82477b6d8802ff4, type: 3}
+  _playerPrefabs:
+  - {fileID: 8527412542301760724, guid: 106bef9c0af61d14f82477b6d8802ff4, type: 3}
+  - {fileID: 7601052041037369667, guid: 23b0db8a987a440458d75ca9ece57330, type: 3}
+  - {fileID: 6450794690806294338, guid: 77c2909443f98fb4bb66c8fbd368cae2, type: 3}
+  - {fileID: 901916372137876466, guid: 441bee381f9c597428b9d4b5d910fb5f, type: 3}
   _lobbyPanel: {fileID: 360050194}
   _hostButton: {fileID: 1892919163}
   _joinButton: {fileID: 172256301}
