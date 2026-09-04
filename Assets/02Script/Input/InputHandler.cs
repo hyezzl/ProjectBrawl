@@ -65,7 +65,6 @@ public class InputHandler : SimulationBehaviour, INetworkRunnerCallbacks
     float _pcAttackPressTime = -1f; // 누른 시각
     bool  _pcIsLongClicking  = false; // 긴 클릭 조준 모드 진입 여부
 
-    // 게임이 시작되고 이 오브젝트가 메모리에 로드되는 순간 자기 자신을 전역변수인 Instance에 등록
     void Awake()
     {
         Instance = this;

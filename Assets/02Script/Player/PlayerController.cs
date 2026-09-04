@@ -32,7 +32,6 @@ public enum PlayerState
 [RequireComponent(typeof(NetworkCharacterController))]
 public class PlayerController : NetworkBehaviour
 {
-    // ── Inspector ─────────────────────────────────────────────────────
     [Header("Movement")]
     [SerializeField] float _speed           = 5f;
     [SerializeField] float _rotationSpeed   = 720f;
@@ -46,7 +45,6 @@ public class PlayerController : NetworkBehaviour
     [SerializeField] AimIndicator          _aimIndicator;
     [SerializeField] AttackRangeIndicator  _attackRangeIndicator;
 
-    // ── 네트워크 상태 ─────────────────────────────────────────────────
     // 클릭-투-무브 상태 (재시뮬레이션 시 결정론적으로 복원되도록 [Networked])
     [Networked] Vector3 ClickTarget    { get; set; }
     [Networked] bool    UsingClickMove { get; set; }
@@ -54,20 +52,18 @@ public class PlayerController : NetworkBehaviour
     // 궁극기 충전량 (0~100). 게이지 UI 에서 읽는다.
     [Networked] public float UltimateCharge { get; private set; }
 
-    // ── 로컬 레퍼런스 ─────────────────────────────────────────────────
     /// <summary>로컬 클라이언트가 조종하는 PlayerController 인스턴스.</summary>
     public static PlayerController LocalPlayer { get; private set; }
 
     NetworkCharacterController _ncc;
     PlayerAnimator             _anim;
 
-    // ─────────────────────────────────────────────────────────────────
     public override void Spawned()
     {
         _ncc  = GetComponent<NetworkCharacterController>();
         _anim = GetComponent<PlayerAnimator>();
 
-        // NCC 기본 최대 속도(2)를 지정 속도로 변경, 회전은 직접 제어
+        // NCC 
         _ncc.maxSpeed      = _speed;
         _ncc.rotationSpeed = 0f;
         _ncc.acceleration  = 80f;  // 가속 즉각 반응
@@ -97,7 +93,7 @@ public class PlayerController : NetworkBehaviour
         }
     }
 
-    // ── 고정 틱 시뮬레이션 ────────────────────────────────────────────
+    // 고정 틱 시뮬레이션
     public override void FixedUpdateNetwork()
     {
         // 입력이 없어도 Move(zero) 를 호출해야 NCC 내부 중력이 매 틱 적용됨
@@ -135,7 +131,6 @@ public class PlayerController : NetworkBehaviour
         _anim?.SetSpeed(normalizedSpeed, Runner.DeltaTime);
     }
 
-    // ── 비주얼 프레임 (조준선 업데이트) ──────────────────────────────
     public override void Render()
     {
         if (HasInputAuthority)
@@ -145,7 +140,7 @@ public class PlayerController : NetworkBehaviour
         _anim?.SetSpeed(normalizedSpeed, Time.deltaTime);
     }
 
-    // ── 이동 방향 계산 (Move 호출은 FixedUpdateNetwork 에서) ──────────
+    // 이동 방향 계산 (Move 호출은 FixedUpdateNetwork 에서)
     Vector3 CalcMoveDirection(in NetworkInputData input)
     {
         // 새 목적지 클릭 → 즉시 정지 후 직선 이동
@@ -176,7 +171,7 @@ public class PlayerController : NetworkBehaviour
         return Vector3.zero;
     }
 
-    // ── 전투 처리 ─────────────────────────────────────────────────────
+    // 전투 처리 
     void ProcessCombat(in NetworkInputData input)
     {
         // 실제 발사/스폰은 StateAuthority(소유자) 에서만 처리
@@ -237,7 +232,7 @@ public class PlayerController : NetworkBehaviour
         return dir.normalized;
     }
 
-    // ── 조준선 (매 프레임 / 로컬 클라이언트 전용) ────────────────────
+    // 조준선 (매 프레임 / 로컬 클라이언트 전용) 
     void UpdateAimIndicator()
     {
         if (_aimIndicator == null) return;
@@ -301,7 +296,7 @@ public class PlayerController : NetworkBehaviour
         }
     }
 
-    // ── 공통 유틸 ─────────────────────────────────────────────────────
+    // 공통 유틸
     void RotateTo(Vector3 direction)
     {
         if (direction.sqrMagnitude < 0.001f) return;
@@ -317,6 +312,7 @@ public class PlayerController : NetworkBehaviour
         _anim?.TriggerAttack();
         // TODO: Runner.Spawn(attackPrefab, spawnPos, Quaternion.LookRotation(direction), ...)
         Debug.Log($" Attack → {direction:F2}");
+        Debug.Log(" 전달되는지 ? ");
     }
 
     void FireUltimate(Vector3 direction)
@@ -324,13 +320,11 @@ public class PlayerController : NetworkBehaviour
         _anim?.TriggerUltimate();
         // TODO: Runner.Spawn(ultimatePrefab, spawnPos, Quaternion.LookRotation(direction), ...)
         Debug.Log($" Ultimate → {direction:F2}");
+        Debug.Log(" 전달되는지 ? ");
     }
 
-    // ── 게임 시작 텔레포트 RPC ────────────────────────────────────────
-    /// <summary>
-    /// Host가 게임 시작 시 각 플레이어를 게임 스폰 포인트로 이동.
-    /// StateAuthority(Host)에서 호출 → 모든 클라이언트에서 실행.
-    /// </summary>
+    //  게임 시작 텔레포트 RPC 
+    // 각 플레이어를 게임 스폰 포인트로 이동
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     public void RPC_TeleportToGameSpawn(Vector3 position)
     {

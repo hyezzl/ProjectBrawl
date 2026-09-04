@@ -4,7 +4,7 @@ using Fusion;
 using UnityEngine;
 
 /// <summary>
-/// 게임 상태 및 스폰 포인트를 관리하는 싱글톤 매니저.
+/// 게임 상태 및 스폰 포인트를 관리하는 싱글톤 
 /// </summary>
 public class GameManager : MonoBehaviour
 {

@@ -16,9 +16,8 @@ using TMPro;
 /// </summary>
 public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
 {
-    // ── Inspector ─────────────────────────────────────────────────────
     [Header("Network")]
-    [SerializeField] NetworkObject[] _playerPrefabs;  // [0]=1번, [1]=2번, [2]=3번, [3]=4번
+    [SerializeField] NetworkObject[] _playerPrefabs;  // 플레이어 프리팹들
 
     [Header("Lobby Panel")]
     [SerializeField] GameObject _lobbyPanel;
@@ -43,7 +42,6 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
     [SerializeField] Button _lobbyQuitButton;  // 로비 패널 종료 버튼
     [SerializeField] Button _roomQuitButton;   // 룸 패널 종료 버튼
 
-    // ── Private ───────────────────────────────────────────────────────
     NetworkRunner _runner;
     bool          _isConnecting;
     bool          _isHost;
@@ -51,7 +49,6 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
 
     readonly Dictionary<PlayerRef, NetworkObject> _spawnedPlayers = new();
 
-    // ── Unity ─────────────────────────────────────────────────────────
     void Start()
     {
         _hostButton?.onClick.AddListener(OnHostClicked);
@@ -80,7 +77,7 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
         SetStatus("게임 시작!");
     }
 
-    // ── 버튼 핸들러 ───────────────────────────────────────────────────
+    // 버튼 핸들러
     void OnHostClicked()
     {
         _roomCode = UnityEngine.Random.Range(100000, 999999).ToString();
@@ -140,7 +137,7 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
             GameManager.Instance.StartGame(_runner, _spawnedPlayers);
         else
         {
-            SetStatus("GameManager를 찾을 수 없습니다.");
+            //SetStatus("GameManager를 찾을 수 없습니다.");
             Debug.LogError("[GameLauncher] GameManager.Instance가 null입니다. 씬에 GameManager를 추가해주세요.");
         }
     }
@@ -199,7 +196,7 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
         _isConnecting = false;
     }
 
-    // ── 슬롯 업데이트 ─────────────────────────────────────────────────
+    // 슬롯
     void UpdateSlots()
     {
         if (_playerSlots == null || _runner == null) return;
@@ -226,7 +223,7 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
             _startButton.interactable = players.Count >= 2;
     }
 
-    // ── INetworkRunnerCallbacks ────────────────────────────────────────
+    //  INetworkRunnerCallbacks 
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
         if (runner.IsServer && !_spawnedPlayers.ContainsKey(player) && _playerPrefabs != null && _playerPrefabs.Length > 0)
@@ -270,7 +267,7 @@ public class GameLauncher : MonoBehaviour, INetworkRunnerCallbacks
         ShowPanel(Panel.Lobby);
     }
 
-    // ── 패널 전환 ─────────────────────────────────────────────────────
+    // 패널 전환
     enum Panel { None, Lobby, Room, Join }
 
     void ShowPanel(Panel panel)

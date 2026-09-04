@@ -1,17 +1,5 @@
 using UnityEngine;
 
-/// <summary>
-/// 네트워크 상태(속도)를 Animator 파라미터로 전달한다.
-///
-/// ■ Animator Controller 필수 파라미터
-///   - "Speed"  (float) : 0 = Idle, 1 = 전속력 달리기
-///
-/// ■ 권장 State 구성 (Default.controller 수정)
-///   - Idle03  → Run (Speed > 0.10, transition 0.15s)
-///   - Run     → Idle03 (Speed < 0.05, transition 0.10s)
-///   Run 상태는 Blend Tree 로 만들어 Run01FWD / Run01BWD / Run01Left / Run01Right 를
-///   X(Horizontal) · Y(Vertical) 로 분기하면 8방향 애니메이션을 구현할 수 있다.
-/// </summary>
 [RequireComponent(typeof(Animator))]
 public class PlayerAnimator : MonoBehaviour
 {
